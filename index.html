@@ -14,7 +14,7 @@ input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
 @media print{body{background:#fff;color:#000}.bar,#home{display:none}section{padding:0}}
 </style></head><body><main>
 <div id="home"><img src="icon-512.png" alt="Partin Productions"><nav><a href="#contract">Contract</a><a href="#questions">Questionnaire</a><a href="#songs">Song requests</a><a href="#school">School dance</a><a href="#prices">Wedding prices</a><a href="#photo">Tera Partin Photography</a></nav><p>(618) 292-8864<br>partinproductions@gmail.com</p></div>
-<div class="bar" hidden><a href="#">Home</a><button id="pr">Print or save PDF</button><button id="cl">Clear form</button></div>
+<div class="bar" hidden><a href="#">Home</a><button id="pr">Save or share PDF</button><button id="cl">Clear form</button></div>
 <section id="contract" hidden><h1>Contract</h1>
 <p>This Event Contract (hereinafter referred to as the "Contract") is made and entered into on ______________________ (hereinafter referred to as the "Effective Date"), by and between:<br />
 <strong>Client:</strong> ___________________________________________ (hereinafter referred to as the "Client"), residing at ____________________________________________________________, and;<br />
@@ -1467,9 +1467,44 @@ document.querySelectorAll('section').forEach(s=>{
  try{JSON.parse(localStorage[K]||'[]').forEach((v,i)=>{if(F[i])F[i].type=='checkbox'?F[i].checked=v:F[i].value=v})}catch(e){}
  s.oninput=()=>{try{localStorage[K]=JSON.stringify(F.map(f=>f.type=='checkbox'?f.checked:f.value))}catch(e){}};
 });
+function formText(n){
+ if(n.nodeType==3)return n.data.replace(/\s+/g,' ');
+ const t=n.tagName;
+ if(t=='INPUT')return n.type=='checkbox'?(n.checked?'[X] ':'[  ] '):' '+(n.value||'______________')+' ';
+ if(t=='TEXTAREA')return '\n'+(n.value||'______________________________\n\n______________________________')+'\n';
+ if(t=='BR')return '\n';
+ let s=[...n.childNodes].map(formText).join('');
+ if(t=='TD'||t=='TH')return (s.replace(/\s+/g,' ').trim()||'n/a')+(n.nextElementSibling?' | ':'');
+ return /^(P|H\d|TR|LI|TABLE|UL|OL|DIV|BLOCKQUOTE)$/.test(t)?'\n'+s+'\n':s;
+}
+function makePDF(sec){
+ const c=document.createElement('canvas').getContext('2d');c.font='11px Helvetica,Arial';
+ const photo=/^p(price|contract)$/.test(sec.id);
+ const head=photo?'Tera Partin Photography':'Partin Productions\n630 Church St, Xenia, Illinois 62899\n(618) 292-8864  partinproductions@gmail.com';
+ const L=[];
+ (head+'\n\n'+formText(sec).replace(/[ \t]*\n\s*/g,'\n').trim()).split('\n').forEach(p=>{
+  let l='';p.trim().split(/ +/).forEach(w=>{const x=l?l+' '+w:w;if(l&&c.measureText(x).width>490){L.push(l);l=w}else l=x});L.push(l,...(p?['']:[]).slice(1))});
+ const map={'’':146,'‘':145,'“':147,'”':148,'–':150,'—':151,'•':149};
+ const esc=s=>[...s].map(ch=>{let n=map[ch]||ch.charCodeAt(0);if(n>255)n=63;return n==40||n==41||n==92?'\\'+ch:n<32||n>126?'\\'+n.toString(8).padStart(3,'0'):ch}).join('');
+ const pages=[];for(let i=0;i<L.length;i+=45)pages.push(L.slice(i,i+45));
+ const O=['<</Type/Catalog/Pages 2 0 R>>','','<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'];
+ const kids=pages.map(pg=>{const s='BT /F1 11 Tf 16 TL 54 742 Td '+pg.map(l=>'('+esc(l)+') Tj T*').join(' ')+' ET';
+  O.push(`<</Length ${s.length}>>stream\n${s}\nendstream`);
+  O.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents ${O.length} 0 R>>`);return O.length+' 0 R'});
+ O[1]=`<</Type/Pages/Count ${kids.length}/Kids[${kids.join(' ')}]>>`;
+ let d='%PDF-1.4\n';const at=O.map((o,i)=>{const a=d.length;d+=`${i+1} 0 obj\n${o}\nendobj\n`;return a});
+ const x=d.length;d+=`xref\n0 ${O.length+1}\n0000000000 65535 f \n`+at.map(a=>String(a).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${O.length+1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+ return new File([d],sec.querySelector('h1').textContent.replace(/[^\w]+/g,'_')+'.pdf',{type:'application/pdf'});
+}
+function savePDF(){
+ const f=makePDF(document.querySelector('section:not([hidden])'));
+ const down=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove()};
+ if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(e=>{if(e.name!='AbortError')down()});else down();
+}
+
 function show(){const id=location.hash.slice(1);let on=false;document.querySelectorAll('section').forEach(s=>{s.hidden=s.id!=id;if(!s.hidden)on=true});
- document.getElementById('home').hidden=on;document.querySelector('.bar').hidden=!on;document.querySelector('.bar').style.display=on?'':'none';scrollTo(0,0)}
+ document.getElementById('home').hidden=on;document.querySelector('.bar').hidden=!on;document.querySelector('.bar').style.display=on?'':'none';const menu=id=='questions'||id=='photo';pr.hidden=cl.hidden=menu;cl.textContent='Clear form';scrollTo(0,0)}
 addEventListener('hashchange',show);show();
-pr.onclick=()=>print();
+pr.onclick=savePDF;
 cl.onclick=()=>{if(cl.textContent=='Clear form'){cl.textContent='Tap again to clear';return}const s=document.querySelector('section:not([hidden])');try{localStorage.removeItem((/^q[1-9]/.test(s.id)?'pp3-':'pp2-')+s.id)}catch(e){}location.reload()};
 </script></body></html>
